@@ -1,0 +1,88 @@
+#!/bin/bash
+
+# ssh-revoke-id: A script to revoke an SSH key from a remote server's authorized_keys file.
+# Usage: ssh-revoke-id user@host path/to/key_file
+# Returns 0 on success, non-zero on failure.
+# Failure codes:
+# 1 - Incorrect usage
+# 2 - Invalid SSH key
+# 3 - Key not found on remote host / could not connect
+# 4 - Failed to modify remote authorized_keys
+
+TARGET=$1
+KEY_FILE=$2
+
+# Print Templates
+INFO="ssh-revoke-id: INFO:"
+ERROR="ssh-revoke-id: ERROR:"
+WARN="ssh-revoke-id: WARN:"
+
+if [ -z "$TARGET" ] || [ -z "$KEY_FILE" ]; then
+    echo "$INFO Usage: $0 user@host path/to/key_file"
+    exit 1
+fi
+
+# Extract public part if private key is provided, otherwise read file
+RAW_KEY=$(ssh-keygen -y -f "$KEY_FILE" 2>/dev/null || cat "$KEY_FILE")
+
+# Validate key
+if ! echo "$RAW_KEY" | ssh-keygen -l -f - >/dev/null 2>&1; then
+    echo "$ERROR Error: The provided file is not a valid SSH key."
+    exit 2
+fi
+
+# Keep only the key type and the base64 string
+KEY_STR=$(echo "$RAW_KEY" | awk '{print $1, $2}')
+FINGERPRINT=$(echo "$RAW_KEY" | ssh-keygen -l -f - | awk '{print $2}')
+
+echo "$INFO Verified valid key ($FINGERPRINT)"
+echo "$INFO Searching for key on $TARGET..."
+
+# Search remote authorized_keys for the normalized key string
+MATCHES=$(ssh "$TARGET" "grep -F \"$KEY_STR\" ~/.ssh/authorized_keys" 2>/dev/null)
+
+if [ -z "$MATCHES" ]; then
+    echo "$ERROR Key not found on remote host / could not connect."
+    exit 3
+fi
+
+echo -e "\n$WARN Found matching key(s) on server:"
+echo "----------------------------------------------------------------------"
+echo "$MATCHES"
+echo "----------------------------------------------------------------------"
+
+# Check if the target keyfile is the key being used to authenticate by scanning ssh -v (not foolproof but a good hint)
+CURRENT_KEY=$(ssh -o PreferredAuthentications=publickey -o PasswordAuthentication=no -v "$TARGET" "exit" 2>&1 | \
+grep "Server accepts key" | \
+sed -n 's/.*SHA256:\([^ ]*\).*/SHA256:\1/p')
+
+if [[ "$FINGERPRINT" == *"$CURRENT_KEY"* ]]; then
+    echo -e "\n$WARN The key you are revoking is currently being used for authentication."
+    echo "$WARN Revoking this key may lock you out of the remote host."
+fi
+
+echo -n -e "\nConfirm revocation? (y/n): "
+read -r CONFIRM
+
+if [[ $CONFIRM == [yY] ]]; then
+    # Create a backup on the remote host with timestamp
+    TIMESTAMP=$(date +"%Y%m%d%H%M%S")
+    BACKUP_CMD="cp ~/.ssh/authorized_keys ~/.ssh/authorized_keys.$TIMESTAMP.bak"
+    # Delete all lines matching the key
+    DELETE_CMD="grep -F -v \"$KEY_STR\" ~/.ssh/authorized_keys > ~/.ssh/authorized_keys.tmp && mv ~/.ssh/authorized_keys.tmp ~/.ssh/authorized_keys"
+
+    if ssh "$TARGET" "$BACKUP_CMD && $DELETE_CMD"; then
+        echo "$INFO Key revoked successfully."
+        echo "$INFO A backup was saved to ~/.ssh/authorized_keys.$TIMESTAMP.bak on the remote host."
+        DIFF=$(ssh "$TARGET" "diff ~/.ssh/authorized_keys ~/.ssh/authorized_keys.$TIMESTAMP.bak")
+        echo -e "\n$INFO Changes made:"
+        echo "----------------------------------------------------------------------"
+        echo "$DIFF"
+        echo "----------------------------------------------------------------------"
+    else
+        echo "$ERROR Failed to modify the remote file."
+        exit 4
+    fi
+else
+    echo "$INFO Operation cancelled."
+fi
