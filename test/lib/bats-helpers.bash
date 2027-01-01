@@ -7,7 +7,7 @@ setup() {
 }
 
 # Run the script with one key file, answering its confirmation prompt.
-# Usage: run_dvto[y<y|n> <key-file>
+# Usage: run_script[y<y|n> <key-file>
 run_script() {
     run bin/run_script "$2" <<< "$1"
 }

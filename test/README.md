@@ -1,9 +1,12 @@
 # ssh-revoke-id tests
 
-Automated tests that run `ssh-revoke-id` against a disposable VM over real SSH.
+This test suite tests `ssh-revoke-id` against a target host,
+such as a disposable VM, over a real SSH connection.
 
-Run everything from inside `test`.
-You need [Bats](https://github.com/bats-core/bats-core), packaged as `bats` on Arch, Manjaro, Debian and Ubuntu.
+Run everything from inside the `test` directory.
+
+[Bats](https://github.com/bats-core/bats-core) version 1.4 or later is required.
+The package is available as `bats` on many peopular distributions:
 
     # Debian, Ubuntu, Linux Mint
     sudo apt install bats
@@ -20,24 +23,26 @@ You need [Bats](https://github.com/bats-core/bats-core), packaged as `bats` on A
 
 ## Set up a fresh VM (once)
 
+Once you have created a fresh VM image (or otherwise identified a target system), do:
+
 1. Copy the settings template:
 
        cp test.conf.distrib test.conf
 
-2. Then, modify `test.conf` for your environment
+2. Modify `test.conf` for your environment
    Set `VM_HOST` to the IP address of your VM.
    The other defaults should suit most environments.
    Leave `test.conf.distrib` unchanged. Git ignores `test.conf`.
-   
+
 3. Run `bin/setup_vm`. It logs into the test VM as _root_ once to create the test user,
    so `ssh` may ask for the root password. Nothing else uses root. Example:
-   
+
         $ bin/setup_vm
-        root@192.168.182.121's password: 
+        root@192.168.182.121's password:
         VM ready: revoke-test@192.168.182.121 accepts vm/login and vm/control.
 
    There is no harm in re-running `bin/setup_vm` if something goes awry in your environment.
-   
+
 4. Run `bin/reset_vm && bin/show_vm`. You should see `login old other deploy` and mode `600`.
    Example:
 
@@ -66,7 +71,10 @@ To run the script by hand and answer the prompt yourself:
 
 ## Keys
 
-- `keys/` holds the test keys, which are checked in so that they are the same for every run.
-  See `keys/README.md` for more info.
-- `vm` holds the keys for access to your VM, and its `known_hosts`. `setup_vm` creates it, and Git ignores it.
-  The script under test logs in with `vm`. The test commands use `vm`, so they still work if the script removes every key.
+`keys/` holds the test keys, which are checked in so that they are the same for every run.
+See `keys/README.md` for more info.
+
+`vm/` holds the keys for access to your VM, and its `known_hosts`. `setup_vm` creates it, and Git ignores it.
+The script under test logs in with key `vm/login`.
+The test commands use key `vm/control`, so they still work if the script removes every key.
+
