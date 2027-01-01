@@ -101,7 +101,7 @@ if [[ $CONFIRM == [yY] ]]; then
     TIMESTAMP=$(date +"%Y%m%d%H%M%S")
     BACKUP_CMD="cp ~/.ssh/authorized_keys ~/.ssh/authorized_keys.$TIMESTAMP.bak"
     # Delete all lines matching the key
-    DELETE_CMD="grep -F -v \"$KEY_STR\" ~/.ssh/authorized_keys > ~/.ssh/authorized_keys.tmp && mv ~/.ssh/authorized_keys.tmp ~/.ssh/authorized_keys"
+    DELETE_CMD="grep -F -v \"$KEY_STR\" ~/.ssh/authorized_keys > ~/.ssh/authorized_keys.tmp && chmod go-rwx ~/.ssh/authorized_keys.tmp && mv ~/.ssh/authorized_keys.tmp ~/.ssh/authorized_keys"
 
     if ssh "$TARGET" "$BACKUP_CMD && $DELETE_CMD"; then
         echo "$INFO Key revoked successfully."
